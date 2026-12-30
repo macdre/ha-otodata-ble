@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from .coordinator import (
     OtodataConfigEntry,
     OtodataUpdate,
+    async_apply_name_level,
     async_update_device_info,
     parse_service_info,
 )
@@ -41,9 +42,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: OtodataConfigEntry) -> b
 
     def update_method(service_info: BluetoothServiceInfoBleak) -> OtodataUpdate | None:
         update = parse_service_info(service_info)
-        if update is not None and update.info is not None:
+        if update is None:
+            return None
+        if update.info is not None:
             async_update_device_info(hass, entry, update.info)
-        return update
+        return async_apply_name_level(hass, entry, update)
 
     async_set_fallback_availability_interval(
         hass, address, _FALLBACK_AVAILABILITY_INTERVAL

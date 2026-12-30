@@ -18,8 +18,8 @@ from custom_components.otodata_ble.parser import (
 INFO_TM6030 = "4f544f333238319d7c38010d1210036404021a8e170004"
 # Second-hand sample from another monitor: TM5040, serial 29122704
 INFO_TM5040 = "4f544f333238319060bc011018210384060304b0130205"
-# Short info packet with no model number, serial 21004997. This monitor sends
-# no OTOTELE packets; its level is only in the local name.
+# Short info packet with no model number: TM6030, serial 21004997. No OTOTELE
+# packets seen from this monitor; its level is only in the local name.
 INFO_SHORT = "4f544f33323831c58240010d12100170"
 
 TELEMETRY = [

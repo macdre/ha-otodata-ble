@@ -1,7 +1,7 @@
 """Turn Bluetooth advertisements into Otodata updates."""
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.components.bluetooth.passive_update_processor import (
@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import UNDEFINED
 
-from .const import MANUFACTURER, MANUFACTURER_ID
+from .const import CONF_SENDS_TELEMETRY, MANUFACTURER, MANUFACTURER_ID
 from .parser import (
     OtodataInfo,
     OtodataTelemetry,
@@ -31,14 +31,14 @@ class OtodataUpdate:
     """
     What one advertisement told us.
 
-    Each advertisement carries one packet type, so usually at most one of
-    info and telemetry is set. Monitors with a short info packet are the
-    exception: their level comes from the local name, alongside the info.
+    Each advertisement carries one packet type, so at most one of info and
+    telemetry is set. The local name can hold a level next to any of them.
     """
 
     rssi: int
     info: OtodataInfo | None = None
     telemetry: OtodataTelemetry | None = None
+    name_telemetry: OtodataTelemetry | None = None
 
 
 type OtodataCoordinator = PassiveBluetoothProcessorCoordinator[OtodataUpdate | None]
@@ -63,25 +63,46 @@ def parse_service_info(service_info: BluetoothServiceInfoBleak) -> OtodataUpdate
         service_info.name,
         payload.hex(),
     )
+    name_telemetry = parse_name_level(service_info.name)
     match get_packet_type(payload):
         case PacketType.INFO:
-            info = parse_info(payload)
-            telemetry = None
-            # Monitors with a short info packet send no OTOTELE packets; their
-            # level is only in the name. Other monitors' OTOTELE level is more
-            # precise and more recent, so their name is ignored.
-            if info is not None and info.model_number is None:
-                telemetry = parse_name_level(service_info.name)
-            return OtodataUpdate(rssi=service_info.rssi, info=info, telemetry=telemetry)
+            return OtodataUpdate(
+                rssi=service_info.rssi,
+                info=parse_info(payload),
+                name_telemetry=name_telemetry,
+            )
         case PacketType.TELEMETRY:
             return OtodataUpdate(
-                rssi=service_info.rssi, telemetry=parse_telemetry(payload)
+                rssi=service_info.rssi,
+                telemetry=parse_telemetry(payload),
+                name_telemetry=name_telemetry,
             )
         case PacketType.STATUS:
             # Not decoded yet; still counts for signal strength.
-            return OtodataUpdate(rssi=service_info.rssi)
+            return OtodataUpdate(rssi=service_info.rssi, name_telemetry=name_telemetry)
         case None:
             return None
+
+
+@callback
+def async_apply_name_level(
+    hass: HomeAssistant, entry: OtodataConfigEntry, update: OtodataUpdate
+) -> OtodataUpdate:
+    """
+    Use the level in the name until the monitor has sent an OTOTELE packet.
+
+    Some monitors never send OTOTELE, so the name is all they have. For the
+    others OTOTELE is more precise and more recent. They can go hours between
+    OTOTELE packets, so having seen one is saved to outlast a restart.
+    """
+    if entry.data.get(CONF_SENDS_TELEMETRY):
+        return update
+    if update.telemetry is not None:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_SENDS_TELEMETRY: True}
+        )
+        return update
+    return replace(update, telemetry=update.name_telemetry)
 
 
 @callback

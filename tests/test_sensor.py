@@ -106,6 +106,13 @@ def _device(hass: HomeAssistant) -> dr.DeviceEntry | None:
     )
 
 
+def _level(hass: HomeAssistant) -> float:
+    """Return the tank level sensor's value."""
+    state = hass.states.get(LEVEL_ENTITY)
+    assert state is not None
+    return float(state.state)
+
+
 @pytest.mark.usefixtures("entry")
 async def test_telemetry(hass: HomeAssistant) -> None:
     """A telemetry packet creates the tank level sensor."""
@@ -210,11 +217,44 @@ async def test_short_info_keeps_known_model(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("entry")
-async def test_full_info_ignores_name_level(hass: HomeAssistant) -> None:
-    """Monitors with a full info packet only take their level from OTOTELE."""
+@pytest.mark.parametrize("payload", [INFO, INFO_SHORT, STATUS])
+async def test_name_level_until_telemetry(hass: HomeAssistant, payload: bytes) -> None:
+    """The level comes from the name only until the first OTOTELE packet."""
+    _inject(hass, {945: payload}, name="level: 80 % vertical")
+    await hass.async_block_till_done()
+    assert _level(hass) == pytest.approx(80.0)
+
+    _inject(hass, {945: TELEMETRY}, name="level: 80 % vertical")
+    await hass.async_block_till_done()
+    assert _level(hass) == pytest.approx(32.64)
+
+    _inject(hass, {945: payload}, name="level: 33 % vertical")
+    await hass.async_block_till_done()
+    assert _level(hass) == pytest.approx(32.64)
+
+
+async def test_name_level_ignored_after_reload(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """A monitor that has sent OTOTELE doesn't go back to the name on a reload."""
+    _inject(hass, {945: TELEMETRY})
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
     _inject(hass, {945: INFO}, name="level: 80 % vertical")
     await hass.async_block_till_done()
-    assert hass.states.get(LEVEL_ENTITY) is None
+    assert _level(hass) == pytest.approx(32.64)
+
+
+@pytest.mark.usefixtures("entry")
+async def test_invalid_telemetry_keeps_name_level(hass: HomeAssistant) -> None:
+    """An OTOTELE packet without a valid level doesn't stop use of the name."""
+    _inject(hass, {945: TELEMETRY_OUT_OF_RANGE})
+    await hass.async_block_till_done()
+    _inject(hass, {945: INFO}, name="level: 80 % vertical")
+    await hass.async_block_till_done()
+    assert _level(hass) == pytest.approx(80.0)
 
 
 @pytest.mark.usefixtures("entry")

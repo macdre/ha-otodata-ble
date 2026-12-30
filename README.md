@@ -8,10 +8,10 @@ level from the monitor's Bluetooth broadcasts.
 Tested with a TM6030. Other Otodata monitors that broadcast the same packets
 should work. Open an issue if yours doesn't.
 
-Some monitors send a short device info packet with no model number and no
-level packet. For these, the level is read from the monitor's name instead,
-which needs a Bluetooth adapter or proxy that scans actively. That level is
-rounded to whole percent and updates less often.
+Some monitors never send a level packet, even ones of the same model. Until a
+level packet arrives, the level is read from the monitor's name instead, which
+needs a Bluetooth adapter or proxy that scans actively. That level is rounded,
+on some monitors to whole percent, and can lag behind.
 
 ## Requirements
 

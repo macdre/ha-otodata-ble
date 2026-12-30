@@ -33,7 +33,7 @@ Every payload starts with a 7-character ASCII packet type:
 
 ### Short variant (16 bytes)
 
-Seen from a monitor of unknown model, serial `21004997`:
+Seen from another TM6030, serial `21004997`:
 `4f544f33323831c58240010d12100170`.
 
 | Offset  | Type   | Meaning       | Example                    |
@@ -42,15 +42,20 @@ Seen from a monitor of unknown model, serial `21004997`:
 | `7:11`  | u32 LE | Serial number | `c5 82 40 01` → `21004997` |
 | `11:16` | ?      | Unknown       | `0d 12 10 01 70`           |
 
-There is no model number. Byte `14` is `01` here and `03` in both 23-byte
+There is no model number, though the local name gives it. Byte `14` is `01` here and `03` in both 23-byte
 samples, so it may mark the format. Bytes `11:14` match the TM6030's.
 
-This monitor sends no `OTOTELE` or `OTOSTAT` packets. Its only level is in the
-local name (see below). It also sends an iBeacon (company ID `0x004C`) with
+No `OTOTELE` or `OTOSTAT` packets were seen from this monitor in 8.5 days of
+logs with 1,579 `OTO3281` packets. Its only level is in the local name (see
+below). It also sends an iBeacon (company ID `0x004C`) with
 UUID `a4552f9f-4317-4e99-8923-0d3c393c43c7`, major `ffff`, minor `01ff`, which
-looks constant. Its names seen so far are `level: <x> % vertica`, where the
-level is a whole percent and the name is cut short to fit the scan response,
-and `Bell         R1|-66`.
+looks constant. Its names seen so far are:
+
+- `level: <x> % vertica`: level in whole percent, cut short to fit the scan
+  response
+- `Bell         R1|-66`: the number varies
+- `TM6030 21004997`: model and serial
+- `unit sleeping`
 
 Raw scan response carrying the level:
 
@@ -108,9 +113,9 @@ saying `level: 32.6 % vertical` while the payload had already dropped to
 31.44–31.45%, so the name lags behind the payload.
 
 **Integrations should not depend on the name** for monitors that send
-`OTOTELE` packets. Everything they need is in the payload. Monitors with the
-short info packet are the exception: the integration reads their level from a
-name starting `level:`.
+`OTOTELE` packets. Everything they need is in the payload. The integration
+reads the level from a name starting `level:` only until a monitor sends its
+first `OTOTELE` packet, and ignores the name from then on.
 
 ## Sample payloads (hex)
 

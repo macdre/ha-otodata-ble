@@ -112,8 +112,8 @@ def parse_name_level(name: str | None) -> OtodataTelemetry | None:
     """
     Decode the tank level from the local name, or return None if it has none.
 
-    Monitors that send no OTOTELE packets only report the level in the
-    rotating name of their scan response, rounded and lagging the real level.
+    Some monitors only report the level in the rotating name of their scan
+    response, rounded and lagging the real level.
     """
     if not name or not (match := _NAME_LEVEL_PATTERN.match(name)):
         return None
